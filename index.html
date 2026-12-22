@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>عداد المسطرة الذكي</title>
+    <!-- تحميل Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- تحميل خط Cairo للعربية من Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
+    <!-- تحميل مكتبة Tone.js لتوليد صوت النقرة بدون روابط خارجية -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        cairo: ['Cairo', 'sans-serif'],
+                    },
+                    colors: {
+                        neonCyan: '#00f3ff',
+                        neonPurple: '#b026ff',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            font-family: 'Cairo', sans-serif;
+            background-color: #09090b;
+            background-image: 
+                radial-gradient(circle at 50% 0%, rgba(0, 243, 255, 0.08) 0%, transparent 50%),
+                radial-gradient(circle at 50% 100%, rgba(176, 38, 255, 0.08) 0%, transparent 50%);
+            user-select: none; /* منع تحديد النص عند الضغط المتكرر */
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* تأثير النبض للرقم عند التغيير */
+        @keyframes popIn {
+            0% { transform: scale(1); }
+            40% { transform: scale(1.15); text-shadow: 0 0 30px rgba(0, 243, 255, 0.8); }
+            100% { transform: scale(1); }
+        }
+
+        @keyframes popOut {
+            0% { transform: scale(1); }
+            40% { transform: scale(0.9); text-shadow: 0 0 25px rgba(244, 63, 94, 0.8); }
+            100% { transform: scale(1); }
+        }
+
+        .animate-pop-in {
+            animation: popIn 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .animate-pop-out {
+            animation: popOut 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        /* توهج نيون خفيف */
+        .neon-text {
+            text-shadow: 0 0 20px rgba(0, 243, 255, 0.35);
+        }
+        
+        .neon-border {
+            box-shadow: 0 0 25px rgba(0, 243, 255, 0.1), inset 0 0 15px rgba(0, 243, 255, 0.05);
+        }
+
+        .space-btn-active {
+            transform: translateY(4px) scale(0.98) !important;
+            box-shadow: 0 0 15px rgba(0, 243, 255, 0.4) !important;
+            border-color: rgba(0, 243, 255, 0.8) !important;
+        }
+    </style>
+</head>
+<body class="text-zinc-100 min-h-screen flex flex-col justify-between p-4 sm:p-6 overflow-x-hidden">
+
+    <!-- الشريط العلوي -->
+    <header class="w-full max-w-2xl mx-auto flex items-center justify-between py-2">
+        <div class="flex items-center gap-2.5">
+            <div class="w-3 h-3 rounded-full bg-neonCyan shadow-[0_0_10px_#00f3ff] animate-pulse"></div>
+            <h1 class="text-lg sm:text-xl font-bold tracking-wide text-zinc-200">عدّاد المسطرة</h1>
+        </div>
+
+        <!-- زر التحكم في الصوت -->
+        <button id="soundToggleBtn" 
+                class="flex items-center gap-2 px-4 py-2 rounded-xl bg-zinc-900/80 border border-zinc-800 hover:border-neonCyan/50 text-zinc-300 hover:text-neonCyan transition-all duration-200 active:scale-95 focus:outline-none"
+                title="تشغيل/كتم الصوت">
+            <!-- أيقونة الصوت (مفعل) -->
+            <svg id="soundIconOn" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+            </svg>
+            <!-- أيقونة الصوت (مكتوم) -->
+            <svg id="soundIconOff" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 hidden text-rose-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                <line x1="23" y1="9" x2="17" y2="15"></line>
+                <line x1="17" y1="9" x2="23" y2="15"></line>
+            </svg>
+            <span id="soundText" class="text-sm font-semibold hidden sm:inline">الصوت يعمل</span>
+        </button>
+    </header>
+
+    <!-- المحتوى الرئيسي -->
+    <main class="w-full max-w-md mx-auto flex flex-col items-center justify-center my-auto py-8 gap-8">
+        
+        <!-- بطاقة عرض الرقم (قابلة للضغط للزيادة) -->
+        <div id="counterCard" 
+             role="button" 
+             tabindex="0"
+             aria-label="اضغط لزيادة العداد"
+             class="w-full aspect-square max-w-[300px] sm:max-w-[320px] rounded-[2.5rem] bg-zinc-900/60 backdrop-blur-xl border border-zinc-800/80 hover:border-neonCyan/40 neon-border flex flex-col items-center justify-center cursor-pointer transition-all duration-200 active:scale-[0.97] group relative overflow-hidden">
+            
+            <!-- خلفية إضاءة خفيفة عند الهوفر -->
+            <div class="absolute inset-0 bg-gradient-to-b from-neonCyan/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
+            
+            <span class="text-zinc-500 text-xs sm:text-sm font-semibold mb-2 tracking-wider">المجموع الحالي</span>
+            
+            <!-- الرقم الكبير -->
+            <div id="counterDisplay" class="text-7xl sm:text-8xl font-black text-white neon-text tabular-nums leading-none transition-colors duration-200">
+                0
+            </div>
+            
+            <span class="text-zinc-500/80 text-xs mt-6 bg-zinc-950/60 px-3 py-1 rounded-full border border-zinc-800/80">
+                اضغط هنا أو على المسطرة (+1)
+            </span>
+        </div>
+
+        <!-- أزرار التحكم -->
+        <div class="w-full flex flex-col gap-4">
+            
+            <!-- زر المسطرة الكبير للزيادة -->
+            <button id="spaceBtn"
+                    class="w-full py-4 sm:py-5 px-6 rounded-2xl bg-gradient-to-r from-cyan-500/20 to-purple-500/20 hover:from-cyan-500/30 hover:to-purple-500/30 border border-neonCyan/40 text-neonCyan font-bold text-lg sm:text-xl flex items-center justify-center gap-3 shadow-[0_6px_0_0_rgba(0,243,255,0.15)] transition-all duration-100 active:translate-y-1 active:shadow-none focus:outline-none">
+                <span>زيادة (+1)</span>
+                <kbd class="hidden sm:inline-flex items-center px-2.5 py-0.5 text-xs font-mono font-bold text-zinc-300 bg-zinc-900/90 border border-zinc-700 rounded-md shadow-inner">
+                    Space
+                </kbd>
+            </button>
+
+            <!-- أزرار الإنقاص وإعادة التصفير -->
+            <div class="grid grid-cols-2 gap-3 sm:gap-4">
+                <!-- زر الإنقاص -->
+                <button id="decrementBtn"
+                        class="py-3.5 px-4 rounded-2xl bg-zinc-900/90 hover:bg-zinc-800/90 border border-zinc-800 hover:border-rose-500/40 text-zinc-300 hover:text-rose-400 font-bold flex items-center justify-center gap-2 transition-all duration-150 active:scale-95 focus:outline-none">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="5" y1="12" x2="19" y2="12"></line>
+                    </svg>
+                    <span>إنقاص (-1)</span>
+                </button>
+
+                <!-- زر التصفير -->
+                <button id="resetBtn"
+                        class="py-3.5 px-4 rounded-2xl bg-zinc-900/90 hover:bg-zinc-800/90 border border-zinc-800 hover:border-purple-500/40 text-zinc-300 hover:text-neonPurple font-bold flex items-center justify-center gap-2 transition-all duration-150 active:scale-95 focus:outline-none">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+                        <path d="M3 3v5h5"></path>
+                    </svg>
+                    <span>تصفير</span>
+                </button>
+            </div>
+        </div>
+    </main>
+
+    <!-- تذييل الصفحة -->
+    <footer class="w-full text-center py-3 text-zinc-600 text-xs sm:text-sm">
+        يتم حفظ آخر رقم تلقائياً في متصفحك • اضغط <kbd class="px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded text-zinc-400 font-mono text-[11px]">Space</kbd> للعد السريع
+    </footer>
+
+    <!-- صندوق رسالة بسيط بديل لـ alert() عند التصفير -->
+    <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-zinc-900/95 border border-zinc-700 text-zinc-200 px-5 py-2.5 rounded-full text-sm font-semibold shadow-2xl opacity-0 pointer-events-none transition-all duration-300 translate-y-4">
+        تم تصفير العداد
+    </div>
+
+    <script>
+        // مفاتيح التخزين المحلي
+        const STORAGE_KEY_COUNT = 'space_counter_value_v1';
+        const STORAGE_KEY_SOUND = 'space_counter_sound_v1';
+
+        // عناصر الواجهة
+        const counterDisplay = document.getElementById('counterDisplay');
+        const counterCard = document.getElementById('counterCard');
+        const spaceBtn = document.getElementById('spaceBtn');
+        const decrementBtn = document.getElementById('decrementBtn');
+        const resetBtn = document.getElementById('resetBtn');
+        const soundToggleBtn = document.getElementById('soundToggleBtn');
+        const soundIconOn = document.getElementById('soundIconOn');
+        const soundIconOff = document.getElementById('soundIconOff');
+        const soundText = document.getElementById('soundText');
+        const toast = document.getElementById('toast');
+
+        // الحالة الابتدائية
+        let count = 0;
+        let soundEnabled = true;
+        let synth = null;
+        let toastTimeout = null;
+
+        /**
+         * تهيئة محرك الصوت Tone.js عند أول تفاعل للمستخدم
+         */
+        function initAudio() {
+            if (!synth && typeof Tone !== 'undefined') {
+                try {
+                    synth = new Tone.MembraneSynth({
+                        pitchDecay: 0.015,
+                        octaves: 2,
+                        oscillator: { type: 'sine' },
+                        envelope: {
+                            attack: 0.001,
+                            decay: 0.08,
+                            sustain: 0.0,
+                            release: 0.05
+                        }
+                    }).toDestination();
+                    synth.volume.value = -10; // مستوى صوت خفيف ومريح
+                } catch (e) {
+                    console.error('تعذر تهيئة الصوت:', e);
+                }
+            }
+        }
+
+        /**
+         * تشغيل صوت النقرة حسب نوع الحركة
+         * @param {'up'|'down'|'reset'} type 
+         */
+        async function playSound(type = 'up') {
+            if (!soundEnabled) return;
+            try {
+                if (typeof Tone !== 'undefined' && Tone.context.state !== 'running') {
+                    await Tone.start();
+                }
+                initAudio();
+                if (!synth) return;
+
+                if (type === 'up') {
+                    synth.triggerAttackRelease('C5', '32n');
+                } else if (type === 'down') {
+                    synth.triggerAttackRelease('G3', '32n');
+                } else if (type === 'reset') {
+                    synth.triggerAttackRelease('E4', '16n');
+                }
+            } catch (e) {
+                // تجاهل أخطاء المتصفح المتعلقة بتشغيل الصوت التلقائي
+            }
+        }
+
+        /**
+         * إظهار رسالة تنبيه خفيفة (Toast)
+         */
+        function showToast(message) {
+            toast.textContent = message;
+            toast.classList.remove('opacity-0', 'translate-y-4');
+            toast.classList.add('opacity-100', 'translate-y-0');
+
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.remove('opacity-100', 'translate-y-0');
+                toast.classList.add('opacity-0', 'translate-y-4');
+            }, 1800);
+        }
+
+        /**
+         * تحديث عرض الرقم وحفظه في localStorage مع تأثير حركي
+         */
+        function updateDisplay(animationType = null) {
+            counterDisplay.textContent = count;
+            
+            // حفظ القيمة في المتصفح
+            try {
+                localStorage.setItem(STORAGE_KEY_COUNT, count.toString());
+            } catch (e) {
+                console.warn('لا يمكن الحفظ في localStorage');
+            }
+
+            // إعادة تشغيل الأنيميشن
+            counterDisplay.classList.remove('animate-pop-in', 'animate-pop-out');
+            // إجبار المتصفح على إعادة حساب التنسيق (Reflow)
+            void counterDisplay.offsetWidth;
+
+            if (animationType === 'up') {
+                counterDisplay.classList.add('animate-pop-in');
+            } else if (animationType === 'down') {
+                counterDisplay.classList.add('animate-pop-out');
+            }
+        }
+
+        /**
+         * تحديث حالة زر الصوت في الواجهة
+         */
+        function updateSoundUI() {
+            if (soundEnabled) {
+                soundIconOn.classList.remove('hidden');
+                soundIconOff.classList.add('hidden');
+                soundText.textContent = 'الصوت يعمل';
+                soundToggleBtn.classList.remove('border-rose-500/30');
+            } else {
+                soundIconOn.classList.add('hidden');
+                soundIconOff.classList.remove('hidden');
+                soundText.textContent = 'الصوت مكتوم';
+                soundToggleBtn.classList.add('border-rose-500/30');
+            }
+            try {
+                localStorage.setItem(STORAGE_KEY_SOUND, JSON.stringify(soundEnabled));
+            } catch (e) {}
+        }
+
+        /**
+         * زيادة العداد بمقدار 1
+         */
+        function increment() {
+            count++;
+            updateDisplay('up');
+            playSound('up');
+        }
+
+        /**
+         * إنقاص العداد بمقدار 1
+         */
+        function decrement() {
+            count--;
+            updateDisplay('down');
+            playSound('down');
+        }
+
+        /**
+         * تصفير العداد
+         */
+        function reset() {
+            if (count === 0) return;
+            count = 0;
+            updateDisplay('down');
+            playSound('reset');
+            showToast('تم تصفير العداد بنجاح');
+        }
+
+        /**
+         * تحميل البيانات المحفوظة عند فتح الصفحة
+         */
+        function loadSavedState() {
+            try {
+                const savedCount = localStorage.getItem(STORAGE_KEY_COUNT);
+                if (savedCount !== null && !isNaN(parseInt(savedCount, 10))) {
+                    count = parseInt(savedCount, 10);
+                }
+
+                const savedSound = localStorage.getItem(STORAGE_KEY_SOUND);
+                if (savedSound !== null) {
+                    soundEnabled = JSON.parse(savedSound);
+                }
+            } catch (e) {
+                console.warn('تعذر قراءة البيانات المحفوظة');
+            }
+            updateDisplay();
+            updateSoundUI();
+        }
+
+        // ربط الأحداث للأزرار
+        counterCard.addEventListener('click', increment);
+        spaceBtn.addEventListener('click', increment);
+        decrementBtn.addEventListener('click', decrement);
+        resetBtn.addEventListener('click', reset);
+
+        soundToggleBtn.addEventListener('click', () => {
+            soundEnabled = !soundEnabled;
+            updateSoundUI();
+            if (soundEnabled) playSound('up');
+        });
+
+        // الاستماع لزر المسطرة (Spacebar) في الكيبورد
+        window.addEventListener('keydown', (e) => {
+            // منع عمل سكرول للصفحة عند الضغط على المسطرة
+            if (e.code === 'Space' || e.key === ' ') {
+                e.preventDefault();
+                
+                // تجنب التكرار السريع جداً في حال إبقاء الزر مضغوطاً إذا أردت،
+                // أو السماح به فقط مع أول ضغطة (repeat === false) ليكون العد دقيقاً
+                if (!e.repeat) {
+                    increment();
+                    spaceBtn.classList.add('space-btn-active');
+                }
+            } else if (e.code === 'ArrowUp') {
+                e.preventDefault();
+                increment();
+            } else if (e.code === 'ArrowDown') {
+                e.preventDefault();
+                decrement();
+            }
+        });
+
+        // إزالة تأثير الضغط عن زر المسطرة عند رفع الإصبع
+        window.addEventListener('keyup', (e) => {
+            if (e.code === 'Space' || e.key === ' ') {
+                spaceBtn.classList.remove('space-btn-active');
+            }
+        });
+
+        // تشغيل التهيئة عند تحميل الصفحة
+        window.addEventListener('load', loadSavedState);
+    </script>
+</body>
+</html>
